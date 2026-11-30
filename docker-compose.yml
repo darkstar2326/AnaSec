@@ -1,0 +1,53 @@
+version: "3.9"
+
+services:
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      - ANA_SECRET_KEY=${ANA_SECRET_KEY}
+      - ANA_ADMIN_USERNAME=${ANA_ADMIN_USERNAME}
+      - ANA_ADMIN_PASSWORD_HASH=${ANA_ADMIN_PASSWORD_HASH}
+      - FREELLMAPI_BASE_URL=${FREELLMAPI_BASE_URL}
+      - FREELLMAPI_API_KEY=${FREELLMAPI_API_KEY}
+      - FREELLMAPI_MODEL=${FREELLMAPI_MODEL}
+      - OMNIROUTE_BASE_URL=${OMNIROUTE_BASE_URL}
+      - OMNIROUTE_API_KEY=${OMNIROUTE_API_KEY}
+      - OMNIROUTE_MODEL=${OMNIROUTE_MODEL}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+      - ANTHROPIC_MODEL=${ANTHROPIC_MODEL}
+      - GITHUB_TOKEN=${GITHUB_TOKEN}
+      - GITHUB_USERNAME=${GITHUB_USERNAME}
+      - GITHUB_COMMIT_EMAIL=${GITHUB_COMMIT_EMAIL}
+      - WORKER_IMAGE=ana-heavy-lifter:latest
+    volumes:
+      # Needed so the backend can `docker run` the heavy-lifter sandbox on
+      # the HOST's docker daemon (sibling containers), not nest Docker in Docker.
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./workspaces:/app/workspaces
+    extra_hosts:
+      # Makes host.docker.internal resolve on Linux too (Docker Desktop on
+      # Windows/Mac already provides it). Point FREELLMAPI_BASE_URL /
+      # OMNIROUTE_BASE_URL in .env at host.docker.internal, not localhost,
+      # when running the backend this way — see .env.example.
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - worker-build
+
+  # Builds the heavy-lifter image once; this service never actually runs
+  # as a daemon — it just forces `docker compose build` to produce the
+  # ana-heavy-lifter image that the backend invokes on demand.
+  worker-build:
+    build: ./worker
+    image: ana-heavy-lifter:latest
+    entrypoint: ["true"]
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_WS_HOST=localhost:8000
+    depends_on:
+      - backend
